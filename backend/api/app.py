@@ -83,13 +83,19 @@ def _build_container(data_dir: Path, backup_dir: Path) -> AppContainer:
     schedule_service = ScheduleService(
         schedule_repo, student_repo, class_repo, attendance_repo=attendance_repo
     )
-    attendance_service = AttendanceService(attendance_repo, student_repo, schedule_repo)
+    holiday_service = HolidayService(holiday_repo, schedule_repo)
+    attendance_service = AttendanceService(
+        attendance_repo,
+        student_repo,
+        schedule_repo,
+        class_repo=class_repo,
+        holiday_service=holiday_service,
+    )
     payment_service = PaymentService(payment_repo, student_repo)
     reminder_service = ReminderService(student_repo, schedule_repo)
     dashboard_service = DashboardService(
         student_repo, class_repo, schedule_repo, payment_repo
     )
-    holiday_service = HolidayService(holiday_repo, schedule_repo)
 
     return AppContainer(
         storage=storage,

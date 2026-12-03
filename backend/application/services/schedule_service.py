@@ -376,7 +376,6 @@ class ScheduleService:
             and s.status not in (ScheduleStatus.CANCELLED, ScheduleStatus.RESCHEDULED)
         ]
         return [self._to_response_dto(s, students, classes) for s in valid_schedules]
-        return [self._to_response_dto(s, students, classes) for s in valid_schedules]
 
     def get_class_recurring_slots(self, class_id: str) -> List[dict]:
         """Extract unique recurring weekly slots (day_idx, day_name, start_time, end_time, location) for a class."""

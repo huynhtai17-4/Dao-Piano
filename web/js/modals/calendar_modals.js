@@ -273,6 +273,21 @@ function ensureModalStyles() {
       font-size: 12px;
       color: var(--danger-text);
     }
+    .cm-info-note {
+      background: var(--info-light);
+      border: 1px solid var(--info-border);
+      border-radius: 9px;
+      padding: 9px 12px;
+      font-size: 12.5px;
+      line-height: 1.4;
+      color: var(--info-text);
+    }
+    .cm-auto-hint {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--emerald-text);
+      margin-top: 2px;
+    }
     .cm-footer-row {
       display: flex;
       align-items: center;
@@ -339,6 +354,17 @@ function isTimeOverlap(s1, e1, s2, e2) {
 function normalizeSlotTuple(slot) {
   if (Array.isArray(slot)) return [slot[0], slot[1]];
   return [slot.start_time, slot.end_time];
+}
+
+function computeIsDue(ev) {
+  if (!ev || !ev.date) return false;
+  const now = new Date();
+  const today = todayIso();
+  if (ev.date < today) return true;
+  if (ev.date > today) return false;
+  const hh = String(now.getHours()).padStart(2, '0');
+  const mm = String(now.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}` >= (ev.end_time || '23:59');
 }
 
 function createWeekLookup() {
@@ -587,7 +613,27 @@ export async function openSingleAttendanceModal(event, onSaved) {
   const studentName = student?.name || event.student_name || 'Học sinh';
   const studentPhone = student?.phone ? ` • SĐT: ${student.phone}` : '';
   const lessonsLeft = student?.remaining_lessons ?? 0;
-  const defaultStatus = currentRecord?.status || 'PRESENT';
+  const isDue =
+    typeof attData.schedule?.is_due === 'boolean'
+      ? attData.schedule.is_due
+      : typeof event.is_due === 'boolean'
+      ? event.is_due
+      : computeIsDue(event);
+  // Pre-select ABSENT when no record exists yet (upcoming session) for 1-click mark absent
+  const defaultStatus = currentRecord ? currentRecord.status : 'ABSENT';
+
+  let statusBadgeHtml = '';
+  if (currentRecord?.status === 'PRESENT') {
+    statusBadgeHtml = '<span class="badge badge-emerald">✓ Đã tự động tính Có mặt</span>';
+  } else if (currentRecord?.status === 'ABSENT') {
+    statusBadgeHtml = '<span class="badge badge-warning">✕ Đã đánh vắng</span>';
+  } else if (currentRecord?.status === 'RESCHEDULED') {
+    statusBadgeHtml = '<span class="badge badge-purple">🔄 Đã đổi lịch</span>';
+  } else if (isDue) {
+    statusBadgeHtml = '<span class="badge badge-muted">Chưa điểm danh (hết giờ)</span>';
+  } else {
+    statusBadgeHtml = '<span class="badge badge-info">⏳ Chưa tới giờ (mặc định Có mặt)</span>';
+  }
 
   let selectedReschedDate = addDaysIso(event.date, 1);
   const fetchDayEvents = createWeekLookup();
@@ -600,8 +646,15 @@ export async function openSingleAttendanceModal(event, onSaved) {
     bodyHtml: `
       <div class="cm-stack">
         <div class="cm-student-banner">
-          <div class="cm-student-banner-name">Học sinh: ${escapeHtml(studentName)}${escapeHtml(studentPhone)}</div>
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
+            <div class="cm-student-banner-name" style="margin-bottom:0;">Học sinh: ${escapeHtml(studentName)}${escapeHtml(studentPhone)}</div>
+            ${statusBadgeHtml}
+          </div>
           <div class="cm-student-banner-bal">Số buổi học hiện có: ${lessonsLeft} buổi</div>
+        </div>
+
+        <div class="cm-info-note">
+          ℹ️ Hệ thống tự động tính <strong>Có mặt (-1 buổi)</strong> khi hết giờ học. Chỉ cần vào đây để đánh dấu <strong>Vắng mặt</strong> hoặc <strong>Đổi lịch</strong> khi học sinh nghỉ (nếu đã trừ buổi, hệ thống sẽ hoàn lại +1 buổi).
         </div>
 
         <div class="form-group" style="margin-bottom:0;">
@@ -617,7 +670,7 @@ export async function openSingleAttendanceModal(event, onSaved) {
               <input type="radio" name="single-att-status" value="ABSENT" ${
                 defaultStatus === 'ABSENT' ? 'checked' : ''
               } />
-              <span>Vắng mặt (Không trừ buổi)</span>
+              <span>Vắng mặt (Không trừ / Hoàn lại 1 buổi)</span>
             </label>
             <label class="cm-radio-opt">
               <input type="radio" name="single-att-status" value="RESCHEDULED" ${
@@ -891,9 +944,17 @@ export async function openClassAttendanceModal(event, onSaved) {
   }
 
   const entries = attData.students || [];
+  const isDue =
+    typeof attData.schedule?.is_due === 'boolean'
+      ? attData.schedule.is_due
+      : typeof event.is_due === 'boolean'
+      ? event.is_due
+      : computeIsDue(event);
+
   const statusByStudent = {};
   const rescheduleByStudent = {};
   const prevStatusByStudent = {};
+  const dirtyStudents = new Set();
 
   for (const item of entries) {
     const st = item.student;
@@ -912,6 +973,9 @@ export async function openClassAttendanceModal(event, onSaved) {
     size: 'lg',
     bodyHtml: `
       <div class="cm-stack">
+        <div class="cm-info-note">
+          ℹ️ Hệ thống tự động tính <strong>Có mặt (-1 buổi)</strong> cho cả lớp khi hết giờ học. Chỉ cần chọn <strong>Vắng</strong> hoặc <strong>Đổi lịch</strong> cho những học sinh nghỉ (nếu đã trừ buổi, hệ thống sẽ hoàn lại +1 buổi).
+        </div>
         <div class="cm-toolbar">
           <span class="form-label">📋 Sĩ số: ${entries.length} học sinh</span>
           <div class="cm-toolbar-actions">
@@ -971,6 +1035,13 @@ export async function openClassAttendanceModal(event, onSaved) {
         }
       }
 
+      let autoHintHtml = '';
+      if (!isDue && !rec && !dirtyStudents.has(st.id)) {
+        autoHintHtml = '<div class="cm-auto-hint">⏳ Có mặt (tự động khi hết giờ)</div>';
+      } else if (rec?.status === 'PRESENT' && currentStatus === 'PRESENT' && !dirtyStudents.has(st.id)) {
+        autoHintHtml = '<div class="cm-auto-hint">✓ Đã tính Có mặt</div>';
+      }
+
       const row = document.createElement('div');
       row.className = 'cm-roster-row';
       row.innerHTML = `
@@ -979,6 +1050,7 @@ export async function openClassAttendanceModal(event, onSaved) {
           <div class="cm-roster-sub ${bal <= 1 ? 'low' : ''}">
             ${st.phone ? `SĐT: ${escapeHtml(st.phone)} &nbsp;•&nbsp; ` : ''}Còn lại: ${bal} buổi
           </div>
+          ${autoHintHtml}
           ${
             reschedPreview
               ? `<div class="cm-roster-resched">${escapeHtml(reschedPreview)}</div>`
@@ -1007,7 +1079,19 @@ export async function openClassAttendanceModal(event, onSaved) {
         </div>
       `;
 
-      row.querySelectorAll(`input[name="att-${CSS.escape(st.id)}"]`).forEach((rb) => {
+      const radios = row.querySelectorAll(`input[name="att-${CSS.escape(st.id)}"]`);
+      radios.forEach((rb) => {
+        if (rb.value === 'PRESENT') {
+          rb.addEventListener('click', () => {
+            // Explicit click on pre-selected "Có mặt" marks this student dirty so teacher can save early if desired
+            if (!dirtyStudents.has(st.id) && !rec) {
+              dirtyStudents.add(st.id);
+              statusByStudent[st.id] = 'PRESENT';
+              prevStatusByStudent[st.id] = 'PRESENT';
+              renderRoster();
+            }
+          });
+        }
         rb.addEventListener('change', () => {
           const val = rb.value;
           if (val === 'RESCHEDULED') {
@@ -1019,6 +1103,7 @@ export async function openClassAttendanceModal(event, onSaved) {
                 rescheduleByStudent[st.id] = data;
                 statusByStudent[st.id] = 'RESCHEDULED';
                 prevStatusByStudent[st.id] = 'RESCHEDULED';
+                dirtyStudents.add(st.id);
                 renderRoster();
               },
               onCancelled: () => {
@@ -1030,6 +1115,7 @@ export async function openClassAttendanceModal(event, onSaved) {
             delete rescheduleByStudent[st.id];
             statusByStudent[st.id] = val;
             prevStatusByStudent[st.id] = val;
+            dirtyStudents.add(st.id);
             renderRoster();
           }
         });
@@ -1046,6 +1132,7 @@ export async function openClassAttendanceModal(event, onSaved) {
       delete rescheduleByStudent[st.id];
       statusByStudent[st.id] = 'PRESENT';
       prevStatusByStudent[st.id] = 'PRESENT';
+      dirtyStudents.add(st.id);
     }
     renderRoster();
   });
@@ -1055,6 +1142,7 @@ export async function openClassAttendanceModal(event, onSaved) {
       delete rescheduleByStudent[st.id];
       statusByStudent[st.id] = 'ABSENT';
       prevStatusByStudent[st.id] = 'ABSENT';
+      dirtyStudents.add(st.id);
     }
     renderRoster();
   });
@@ -1073,6 +1161,7 @@ export async function openClassAttendanceModal(event, onSaved) {
           };
           statusByStudent[st.id] = 'RESCHEDULED';
           prevStatusByStudent[st.id] = 'RESCHEDULED';
+          dirtyStudents.add(st.id);
         }
         renderRoster();
       },
@@ -1112,8 +1201,20 @@ export async function openClassAttendanceModal(event, onSaved) {
       return;
     }
 
+    if (dirtyStudents.size === 0) {
+      showToast(
+        isDue
+          ? 'Chưa có thay đổi điểm danh nào.'
+          : 'Chưa có thay đổi. Hệ thống sẽ tự động tính Có mặt khi hết giờ học.',
+        'info'
+      );
+      modal.close();
+      return;
+    }
+
     const items = [];
     for (const { student: st, attendance: rec } of entries) {
+      if (!dirtyStudents.has(st.id)) continue;
       const status = statusByStudent[st.id] || 'PRESENT';
       const rData = rescheduleByStudent[st.id];
       let note = '';

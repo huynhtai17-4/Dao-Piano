@@ -29,4 +29,5 @@ class DataInitializer:
         self.storage.read("schedules.json", default_factory=list)
         self.storage.read("attendances.json", default_factory=list)
         self.storage.read("payments.json", default_factory=list)
+        self.storage.read("holidays.json", default_factory=list)
         self.storage.read("settings.json", default_factory=lambda: DEFAULT_SETTINGS.copy())

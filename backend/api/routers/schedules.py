@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Dict, List, Optional
 from fastapi import APIRouter, Depends, Query
 
 from backend.api.dependencies import AppContainer, get_container
 from backend.api.schemas import ScheduleCreatePayload, ScheduleUpdatePayload
 from backend.application.dto.schedule_dto import ScheduleCreateDTO, ScheduleUpdateDTO
+from backend.application.services.attendance_service import is_schedule_due
 from backend.core.dates import (
     WEEKDAY_VN,
     format_date_display,
@@ -40,6 +42,8 @@ def get_week_schedules(
     start_d, end_d = get_week_bounds(d)
     week_days = get_week_days(d)
     schedules = container.schedule_service.get_week_schedules(d)
+    container.attendance_service.auto_mark_due_attendances()
+    now_dt = datetime.now()
 
     schedules_by_date: Dict[str, List] = {}
     for s in schedules:
@@ -74,6 +78,7 @@ def get_week_schedules(
                 ev_data["class_student_count"] = 1
             else:
                 ev_data["class_student_count"] = 0
+            ev_data["is_due"] = is_schedule_due(ev.date, ev.end_time, now=now_dt)
             enriched_events.append(ev_data)
 
         days_payload.append({

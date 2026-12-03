@@ -129,6 +129,7 @@ def list_students(
     container: AppContainer = Depends(get_container),
 ):
     """List students filtered by status, class type, class ID, or search query."""
+    container.attendance_service.auto_mark_due_attendances()
     students = container.student_service.get_students(
         active_only=active_only,
         class_type=class_type,
@@ -145,6 +146,7 @@ def get_student(
     container: AppContainer = Depends(get_container),
 ):
     """Retrieve a single student by ID."""
+    container.attendance_service.auto_mark_due_attendances()
     dto = container.student_service.get_student_by_id(student_id)
     all_classes = container.class_repo.get_all()
     return _enrich_student(dto, all_classes)

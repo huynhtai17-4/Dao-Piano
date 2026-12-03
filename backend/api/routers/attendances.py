@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Dict, List
 from fastapi import APIRouter, Depends
 
@@ -10,6 +11,7 @@ from backend.api.schemas import AttendanceBatchMarkPayload, AttendanceMarkPayloa
 from backend.application.dto.attendance_dto import AttendanceCreateDTO
 from backend.application.dto.class_dto import ClassCreateDTO
 from backend.application.dto.schedule_dto import ScheduleCreateDTO
+from backend.application.services.attendance_service import is_schedule_due
 from backend.core.dates import format_date_display, parse_date
 from backend.core.enums import AttendanceStatus, ClassType, ScheduleStatus
 from backend.core.event_bus import event_bus
@@ -31,11 +33,14 @@ def get_schedule_attendance(
     container: AppContainer = Depends(get_container),
 ):
     """Return schedule details, enrolled students paired with their attendance records, and raw records."""
+    container.attendance_service.auto_mark_due_attendances()
     sch = container.schedule_repo.get_by_id(schedule_id)
     if not sch:
         raise NotFoundError(f"Không tìm thấy buổi lịch ID '{schedule_id}'.")
 
     sch_dto = container.schedule_service._to_response_dto(sch)
+    sch_data = sch_dto.model_dump()
+    sch_data["is_due"] = is_schedule_due(sch.date, sch.end_time, now=datetime.now())
     students = []
 
     if sch.class_id:
@@ -59,7 +64,7 @@ def get_schedule_attendance(
     records_by_student = {r.student_id: r for r in records}
 
     return {
-        "schedule": sch_dto.model_dump(),
+        "schedule": sch_data,
         "students": [
             {
                 "student": st.model_dump(),
@@ -312,10 +317,11 @@ def mark_batch_attendance(
     total_students = (
         len(orig_class.student_ids) if orig_class else len(payload.items)
     )
+    all_records = container.attendance_service.get_attendance_for_schedule(orig_sch.id)
     resched_count = sum(
-        1 for it in payload.items if it.status == AttendanceStatus.RESCHEDULED
+        1 for r in all_records if r.status == AttendanceStatus.RESCHEDULED
     )
-    if resched_count > 0 and (resched_count == total_students or total_students <= 1):
+    if resched_count > 0 and (resched_count >= total_students or total_students <= 1):
         orig_sch.status = ScheduleStatus.RESCHEDULED
         if created_new_sch_ids:
             orig_sch.rescheduled_to_id = created_new_sch_ids[0]

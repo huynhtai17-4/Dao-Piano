@@ -20,12 +20,14 @@ def health_check():
 @router.get("/dashboard/summary")
 def get_dashboard_summary(container: AppContainer = Depends(get_container)):
     """Return studio KPI metrics from DashboardService."""
+    container.attendance_service.auto_mark_due_attendances()
     return container.dashboard_service.get_summary()
 
 
 @router.get("/reminders")
 def get_reminders(container: AppContainer = Depends(get_container)):
     """Return sorted active reminders."""
+    container.attendance_service.auto_mark_due_attendances()
     reminders = container.reminder_service.get_all_reminders()
     return [r.model_dump() for r in reminders]
 

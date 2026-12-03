@@ -196,7 +196,7 @@ function ensureCalendarStyles() {
     }
     .cal-att-btn {
       width: 100%;
-      border: none;
+      border: 1px solid transparent;
       border-radius: 6px;
       padding: 6px 8px;
       font-size: 11.5px;
@@ -207,7 +207,17 @@ function ensureCalendarStyles() {
       transition: filter 0.12s ease;
     }
     .cal-att-btn:hover {
-      filter: brightness(0.92);
+      filter: brightness(0.94);
+    }
+    .cal-att-btn.is-subtle {
+      background: var(--emerald-light) !important;
+      color: var(--emerald-text) !important;
+      border-color: var(--emerald-border) !important;
+    }
+    .cal-att-btn.is-subtle-warn {
+      background: var(--warning-light) !important;
+      color: var(--warning-text) !important;
+      border-color: var(--warning-border) !important;
     }
     .cal-sidebar-head {
       display: flex;
@@ -450,43 +460,64 @@ export async function renderCalendarView(container) {
       event.class_type === 'ONLINE' ||
       Boolean(event.student_id);
 
-    let attBtnText = 'Điểm danh';
+    let attBtnText = 'Mặc định có mặt • Đánh vắng';
     let attBtnBg = borderC;
+    let attBtnClass = 'cal-att-btn js-att-btn';
 
     if (isHolidayEvent) {
       attBtnText = '🏖️ Nghỉ học';
       attBtnBg = '#F59E0B';
     } else if (is1on1OrOnlineForAtt) {
-      const isPresent = attendances.some((a) => a.status === 'PRESENT');
-      const isReschedAtt = attendances.some((a) => a.status === 'RESCHEDULED');
       const isAbsent = attendances.some((a) => a.status === 'ABSENT');
-      if (isPresent) {
-        attBtnBg = '#10B981';
-      } else if (isReschedAtt) {
-        attBtnBg = '#8B5CF6';
-      } else if (isAbsent) {
+      const isReschedAtt = attendances.some((a) => a.status === 'RESCHEDULED');
+      const isPresent = attendances.some((a) => a.status === 'PRESENT');
+
+      if (isAbsent) {
+        attBtnText = '✕ Vắng mặt';
         attBtnBg = '#F59E0B';
+      } else if (isReschedAtt) {
+        attBtnText = '🔄 Đổi lịch';
+        attBtnBg = '#8B5CF6';
+      } else if (isPresent) {
+        attBtnText = '✓ Có mặt • Đánh vắng';
+        attBtnBg = '#10B981';
       } else {
-        attBtnBg = borderC;
+        attBtnText = 'Mặc định có mặt • Đánh vắng';
+        attBtnClass = 'cal-att-btn js-att-btn is-subtle';
       }
-      attBtnText = 'Điểm danh';
     } else {
       const totalStudents = Number(event.class_student_count || 0);
       const presentCount = attendances.filter((a) => a.status === 'PRESENT').length;
+      const absentCount = attendances.filter((a) => a.status === 'ABSENT').length;
       const reschedCount = attendances.filter((a) => a.status === 'RESCHEDULED').length;
       const recordedCount = attendances.length;
+      const isDue = Boolean(event.is_due);
 
-      if (totalStudents > 0 && recordedCount >= totalStudents) {
-        if (reschedCount === totalStudents) {
-          attBtnText = `🔄 Đổi lịch cả lớp (${totalStudents})`;
-          attBtnBg = '#8B5CF6';
+      if (totalStudents > 0 && reschedCount === totalStudents) {
+        attBtnText = `🔄 Đổi lịch cả lớp (${totalStudents})`;
+        attBtnBg = '#8B5CF6';
+      } else if (absentCount > 0) {
+        attBtnText =
+          totalStudents > 0
+            ? `✓ Có mặt (${presentCount}/${totalStudents}) • Vắng ${absentCount}`
+            : `Vắng ${absentCount}`;
+        if ((totalStudents > 0 && recordedCount >= totalStudents) || isDue) {
+          attBtnBg = '#F59E0B';
         } else {
-          attBtnText = `✓ Đã điểm danh (${presentCount}/${totalStudents})`;
-          attBtnBg = '#10B981';
+          attBtnClass = 'cal-att-btn js-att-btn is-subtle-warn';
         }
+      } else if (presentCount > 0) {
+        attBtnText =
+          totalStudents > 0
+            ? `✓ Có mặt (${presentCount}/${totalStudents}) • Đánh vắng`
+            : '✓ Có mặt • Đánh vắng';
+        attBtnBg = '#10B981';
       } else {
-        attBtnText = totalStudents > 0 ? `Điểm danh (${presentCount}/${totalStudents})` : 'Điểm danh';
-        attBtnBg = borderC;
+        attBtnText =
+          totalStudents > 0
+            ? `Mặc định có mặt • Đánh vắng (${totalStudents})`
+            : 'Mặc định có mặt • Đánh vắng';
+        attBtnClass = 'cal-att-btn js-att-btn is-subtle';
       }
     }
 
@@ -507,7 +538,7 @@ export async function renderCalendarView(container) {
       </div>
       <div class="cal-event-name">${escapeHtml(displayName)}</div>
       ${locHtml}
-      <button type="button" class="cal-att-btn js-att-btn" style="background:${attBtnBg};">
+      <button type="button" class="${attBtnClass}" style="background:${attBtnBg};">
         ${escapeHtml(attBtnText)}
       </button>
     `;
