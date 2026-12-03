@@ -29,11 +29,12 @@ class StudentsScreen(ctk.CTkFrame):
     # Column specifications: (Title, weight, alignment)
     COL_DEFS: List[Tuple[str, int, str]] = [
         ("STT", 1, "center"),
-        ("Họ và tên", 6, "w"),
+        ("Họ và tên", 5, "w"),
         ("Số điện thoại", 3, "w"),
         ("Hình thức", 2, "center"),
-        ("Lớp học", 6, "w"),
+        ("Lớp học", 5, "w"),
         ("Số buổi còn", 3, "center"),
+        ("Học phí", 3, "center"),
         ("Tình trạng học phí", 3, "center"),
         ("Thao tác", 2, "center"),
     ]
@@ -312,12 +313,23 @@ class StudentsScreen(ctk.CTkFrame):
         btn_adj = IconButton(box_lessons, icon=adj_ic, size=22, command=lambda stu=s: self._open_quick_adjust_lessons(stu))
         btn_adj.pack(side="left", padx=(4, 0))
 
-        # 6. Học phí (Centered Interactive Button)
+        # 6. Học phí (Centered)
         c6 = ctk.CTkFrame(self.rows_scroll, fg_color=bg_col, corner_radius=4, height=50)
         c6.grid(row=row_idx, column=6, sticky="nsew", padx=2, pady=1)
+        lbl_fee = ctk.CTkLabel(
+            c6,
+            text=s.tuition_fee_display,
+            font=Theme.fonts.BODY_BOLD,
+            text_color=Theme.colors.TEXT_PRIMARY if s.tuition_fee > 0 else Theme.colors.TEXT_MUTED,
+        )
+        lbl_fee.pack(fill="both", expand=True)
+
+        # 7. Tình trạng học phí (Centered Interactive Button)
+        c7 = ctk.CTkFrame(self.rows_scroll, fg_color=bg_col, corner_radius=4, height=50)
+        c7.grid(row=row_idx, column=7, sticky="nsew", padx=2, pady=1)
         if s.remaining_lessons <= 1:
             btn_tuition = ctk.CTkButton(
-                c6,
+                c7,
                 text="Chưa đóng",
                 font=Theme.fonts.CAPTION_BOLD,
                 width=100,
@@ -332,7 +344,7 @@ class StudentsScreen(ctk.CTkFrame):
             )
         else:
             btn_tuition = ctk.CTkButton(
-                c6,
+                c7,
                 text="Đã đóng",
                 font=Theme.fonts.CAPTION_BOLD,
                 width=100,
@@ -347,10 +359,10 @@ class StudentsScreen(ctk.CTkFrame):
             )
         btn_tuition.pack(expand=True, pady=8)
 
-        # 7. Thao tác: Sửa, Xóa (Centered Action Box)
-        c7 = ctk.CTkFrame(self.rows_scroll, fg_color=bg_col, corner_radius=4, height=50)
-        c7.grid(row=row_idx, column=7, sticky="nsew", padx=2, pady=1)
-        act_box = ctk.CTkFrame(c7, fg_color="transparent")
+        # 8. Thao tác: Sửa, Xóa (Centered Action Box)
+        c8 = ctk.CTkFrame(self.rows_scroll, fg_color=bg_col, corner_radius=4, height=50)
+        c8.grid(row=row_idx, column=8, sticky="nsew", padx=2, pady=1)
+        act_box = ctk.CTkFrame(c8, fg_color="transparent")
         act_box.pack(expand=True, pady=8)
 
         edit_ic = IconLoader.get_icon("edit", size=14, color=Theme.colors.TEXT_SECONDARY)

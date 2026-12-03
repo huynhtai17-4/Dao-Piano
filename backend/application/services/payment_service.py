@@ -98,12 +98,13 @@ class PaymentService:
 
         if mark_as_paid:
             lessons_to_add = 8
+            fee = student.tuition_fee if (hasattr(student, "tuition_fee") and student.tuition_fee > 0) else 1600000
             new_payment = Payment(
                 student_id=student.id,
-                amount=1600000,
+                amount=fee,
                 payment_date=today_str(),
                 lessons_added=lessons_to_add,
-                note="Đóng học phí (Chu kỳ 8 buổi)",
+                note=f"Đóng học phí (Chu kỳ {lessons_to_add} buổi)",
             )
             persisted = self.payment_repo.create(new_payment)
             student.remaining_lessons += lessons_to_add

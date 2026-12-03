@@ -43,6 +43,7 @@ class PaymentDialog(BaseModalDialog):
     def _load_students(self) -> None:
         self.students = self.student_service.get_students(active_only=True)
         self.student_map = {f"{s.name} ({s.phone})": s.id for s in self.students}
+        self.student_obj_map = {s.id: s for s in self.students}
         self.student_options = ["-- Chọn học sinh --"] + list(self.student_map.keys())
 
     def _build_form(self) -> None:
@@ -60,13 +61,18 @@ class PaymentDialog(BaseModalDialog):
             fg_color=Theme.colors.BG_CARD,
             button_color=Theme.colors.EMERALD,
             text_color=Theme.colors.TEXT_PRIMARY,
+            command=self._on_student_selected,
         )
         self.opt_student.grid(row=row, column=1, sticky="ew", padx=(10, 0), pady=8)
 
+        init_amount = 1600000
         if self.preselected_student_id:
             for opt_text, sid in self.student_map.items():
                 if sid == self.preselected_student_id:
                     self.opt_student.set(opt_text)
+                    st = self.student_obj_map.get(sid)
+                    if st and getattr(st, "tuition_fee", 0) > 0:
+                        init_amount = st.tuition_fee
                     break
         else:
             self.opt_student.set(self.student_options[0])
@@ -76,7 +82,7 @@ class PaymentDialog(BaseModalDialog):
         ctk.CTkLabel(self.body, text="Số tiền (VNĐ) *", font=Theme.fonts.BODY_BOLD, text_color=Theme.colors.TEXT_PRIMARY).grid(row=row, column=0, sticky="w", pady=8)
         self.entry_amount = ctk.CTkEntry(self.body, font=Theme.fonts.BODY, height=36, corner_radius=Theme.radius.INPUT)
         self.entry_amount.grid(row=row, column=1, sticky="ew", padx=(10, 0), pady=8)
-        self.entry_amount.insert(0, "1600000")
+        self.entry_amount.insert(0, str(init_amount))
 
         row += 1
         # Quick amount buttons
@@ -127,6 +133,15 @@ class PaymentDialog(BaseModalDialog):
 
         btn_save = PrimaryButton(self.footer, text="Xác nhận thu tiền", command=self._save, width=150)
         btn_save.pack(side="right")
+
+    def _on_student_selected(self, choice: str) -> None:
+        sid = self.student_map.get(choice)
+        if sid and sid in self.student_obj_map:
+            st = self.student_obj_map[sid]
+            fee = getattr(st, "tuition_fee", 0) or 0
+            if fee > 0:
+                self.entry_amount.delete(0, "end")
+                self.entry_amount.insert(0, str(fee))
 
     def _set_amount(self, amt: int) -> None:
         self.entry_amount.delete(0, "end")

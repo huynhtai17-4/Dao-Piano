@@ -151,13 +151,13 @@ class PaymentsScreen(ctk.CTkFrame):
         header.grid(row=0, column=0, sticky="ew", padx=(8, 24), pady=(8, 4))
 
         # Standardized column specifications: (Title, minsize_px, weight)
-        # ONLY fields requested: STT, Họ và Tên, Hình thức, Lớp học, Tình trạng học phí
         self.cols = [
             ("STT", 50, 0),
-            ("Họ và Tên", 220, 1),
-            ("Hình thức", 130, 0),
-            ("Lớp học", 200, 0),
-            ("Tình trạng học phí", 160, 0),
+            ("Họ và Tên", 200, 1),
+            ("Hình thức", 120, 0),
+            ("Lớp học", 180, 0),
+            ("Học phí", 130, 0),
+            ("Tình trạng học phí", 150, 0),
         ]
         for idx, (title, minsize, weight) in enumerate(self.cols):
             header.grid_columnconfigure(idx, minsize=minsize, weight=weight)
@@ -263,7 +263,16 @@ class PaymentsScreen(ctk.CTkFrame):
         lbl_cname = ctk.CTkLabel(row_frame, text=cname, font=Theme.fonts.BODY, text_color=Theme.colors.TEXT_PRIMARY if s.class_name else Theme.colors.TEXT_MUTED)
         lbl_cname.grid(row=0, column=3, sticky="w", padx=10, pady=10)
 
-        # 4. Tình trạng học phí: Interactive button to toggle status with confirmation
+        # 4. Học phí
+        lbl_fee = ctk.CTkLabel(
+            row_frame,
+            text=s.tuition_fee_display,
+            font=Theme.fonts.BODY_BOLD,
+            text_color=Theme.colors.TEXT_PRIMARY if s.tuition_fee > 0 else Theme.colors.TEXT_MUTED,
+        )
+        lbl_fee.grid(row=0, column=4, sticky="w", padx=10, pady=10)
+
+        # 5. Tình trạng học phí: Interactive button to toggle status with confirmation
         if s.remaining_lessons <= 1:
             btn_tuition = ctk.CTkButton(
                 row_frame,
@@ -294,7 +303,7 @@ class PaymentsScreen(ctk.CTkFrame):
                 corner_radius=Theme.radius.BADGE,
                 command=lambda stu=s: self._prompt_mark_unpaid(stu),
             )
-        btn_tuition.grid(row=0, column=4, sticky="w", padx=10, pady=6)
+        btn_tuition.grid(row=0, column=5, sticky="w", padx=10, pady=6)
 
     def _prompt_mark_paid(self, student: StudentResponseDTO) -> None:
         ConfirmDialog(

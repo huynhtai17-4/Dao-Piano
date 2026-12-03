@@ -7,7 +7,7 @@ import customtkinter as ctk
 from frontend.theme import Theme
 from backend.core.enums import ClassType, ScheduleStatus
 from backend.core.dates import today_date, today_str, parse_date
-from backend.core.time_utils import is_time_overlap, time_to_minutes, validate_time_format
+from backend.core.time_utils import is_time_overlap, time_to_minutes, validate_time_format, format_currency_vnd
 from backend.core.validators import validate_phone, sanitize_phone, validate_non_empty_str
 from backend.application.services.student_service import StudentService
 from backend.application.services.class_service import ClassService
@@ -211,7 +211,41 @@ class StudentDialog(BaseModalDialog):
         self._update_lessons_status_label()
 
         row += 1
-        # 4. Class Type Selection
+        # 4. Tuition Fee (Học phí khóa học)
+        ctk.CTkLabel(
+            self.scroll_frame, text="Học phí (VNĐ): *", font=Theme.fonts.BODY_BOLD, text_color=Theme.colors.TEXT_PRIMARY
+        ).grid(row=row, column=0, sticky="w", pady=6)
+
+        fee_container = ctk.CTkFrame(self.scroll_frame, fg_color="transparent")
+        fee_container.grid(row=row, column=1, sticky="ew", padx=(10, 0), pady=6)
+        fee_container.grid_columnconfigure(0, weight=1)
+
+        self.entry_tuition_fee = ctk.CTkEntry(
+            fee_container,
+            placeholder_text="Ví dụ: 1600000",
+            font=Theme.fonts.BODY,
+            height=36,
+            corner_radius=Theme.radius.INPUT,
+        )
+        self.entry_tuition_fee.pack(side="left", fill="x", expand=True, padx=(0, 8))
+
+        init_fee = self.student.tuition_fee if (self.student and getattr(self.student, "tuition_fee", 0) > 0) else 1600000
+        self.entry_tuition_fee.insert(0, str(init_fee))
+
+        self.lbl_fee_preview = ctk.CTkLabel(
+            fee_container,
+            text="",
+            font=Theme.fonts.CAPTION_BOLD,
+            text_color=Theme.colors.EMERALD,
+            anchor="w",
+        )
+        self.lbl_fee_preview.pack(side="left")
+
+        self.entry_tuition_fee.bind("<KeyRelease>", lambda e: self._update_fee_preview())
+        self._update_fee_preview()
+
+        row += 1
+        # 5. Class Type Selection
         ctk.CTkLabel(
             self.scroll_frame, text="Hình thức học: *", font=Theme.fonts.BODY_BOLD, text_color=Theme.colors.TEXT_PRIMARY
         ).grid(row=row, column=0, sticky="w", pady=8)
@@ -421,6 +455,17 @@ class StudentDialog(BaseModalDialog):
                 text=f"✓ Còn {rem} buổi học",
                 text_color=Theme.colors.EMERALD,
             )
+
+    def _update_fee_preview(self) -> None:
+        raw = self.entry_tuition_fee.get().strip().replace(".", "").replace(",", "").replace(" ", "").replace("₫", "").replace("đ", "")
+        try:
+            val = int(raw) if raw else 0
+            if val > 0:
+                self.lbl_fee_preview.configure(text=f"✓ {format_currency_vnd(val)}", text_color=Theme.colors.EMERALD)
+            else:
+                self.lbl_fee_preview.configure(text="0 ₫ (Miễn phí)", text_color=Theme.colors.TEXT_MUTED)
+        except Exception:
+            self.lbl_fee_preview.configure(text="⚠️ Số tiền không hợp lệ", text_color=Theme.colors.WARNING)
 
     def _on_type_changed(self, choice: str) -> None:
         """Toggle between Offline class selection and 1-on-1/Online weekly schedule slots."""
@@ -920,7 +965,16 @@ class StudentDialog(BaseModalDialog):
             if lessons < 0:
                 raise ValueError("Số buổi học còn lại không được là số âm.")
 
-            # 4. Class Type & Class Assignment
+            # 4. Tuition fee validation
+            raw_fee = self.entry_tuition_fee.get().strip().replace(".", "").replace(",", "").replace(" ", "").replace("₫", "").replace("đ", "")
+            try:
+                tuition_fee = int(raw_fee) if raw_fee else 0
+            except ValueError:
+                raise ValueError("Học phí phải là số nguyên (VNĐ).")
+            if tuition_fee < 0:
+                raise ValueError("Học phí không được là số âm.")
+
+            # 5. Class Type & Class Assignment
             type_str = self.opt_type.get()
             type_map = {
                 ClassType.OFFLINE.display_name: ClassType.OFFLINE,
@@ -931,7 +985,7 @@ class StudentDialog(BaseModalDialog):
             class_id = None
             selected_offline_class_ids: List[str] = []
 
-            # 4. Slot validation if 1-on-1 or Online student (must validate BEFORE creating any class entity)
+            # 6. Slot validation if 1-on-1 or Online student (must validate BEFORE creating any class entity)
             scheduled_slots: List[Dict] = []
             should_update_schedule = self.var_update_schedule.get() if (self.is_edit and class_type in (ClassType.ONE_ON_ONE, ClassType.ONLINE)) else (not self.is_edit and class_type in (ClassType.ONE_ON_ONE, ClassType.ONLINE))
 
@@ -950,7 +1004,7 @@ class StudentDialog(BaseModalDialog):
                         "end_time": et,
                     })
 
-            # 5. Class assignment or creation
+            # 7. Class assignment or creation
             if class_type == ClassType.OFFLINE:
                 for idx, w in enumerate(self.offline_session_widgets):
                     sel_opt = w["opt_menu"].get()
@@ -977,7 +1031,7 @@ class StudentDialog(BaseModalDialog):
                     auto_created_cls = self.class_service.create_class(cls_dto)
                     class_id = auto_created_cls.id
 
-            # 6. Execute persistence
+            # 8. Execute persistence
             if self.is_edit:
                 # If editing student and class_id wasn't changed
                 final_cid = class_id or self.student.class_id
@@ -989,6 +1043,7 @@ class StudentDialog(BaseModalDialog):
                     class_type=class_type,
                     class_id=final_cid,
                     remaining_lessons=lessons,
+                    tuition_fee=tuition_fee,
                     is_active=self.student.is_active,
                 )
                 self.student_service.update_student(dto_update)
@@ -1021,6 +1076,7 @@ class StudentDialog(BaseModalDialog):
                     class_type=class_type,
                     class_id=class_id,
                     remaining_lessons=lessons,
+                    tuition_fee=tuition_fee,
                 )
                 created_student = self.student_service.create_student(dto_create)
 

@@ -13,15 +13,21 @@ from backend.application.dto.student_dto import StudentCreateDTO
 from backend.application.dto.class_dto import ClassCreateDTO
 
 
+import shutil
+import uuid
+
 @pytest.fixture
 def services():
-    with tempfile.TemporaryDirectory() as tmp_dir:
-        storage = JsonStorage(tmp_dir)
-        student_repo = JsonStudentRepository(storage)
-        class_repo = JsonClassRepository(storage)
-        s_svc = StudentService(student_repo, class_repo)
-        c_svc = ClassService(class_repo, student_repo)
+    test_dir = f".test_dir_{uuid.uuid4().hex[:8]}"
+    storage = JsonStorage(test_dir)
+    student_repo = JsonStudentRepository(storage)
+    class_repo = JsonClassRepository(storage)
+    s_svc = StudentService(student_repo, class_repo)
+    c_svc = ClassService(class_repo, student_repo)
+    try:
         yield s_svc, c_svc
+    finally:
+        shutil.rmtree(test_dir, ignore_errors=True)
 
 
 def test_create_student_and_assign_class(services):
@@ -130,4 +136,63 @@ def test_adjust_remaining_lessons(services):
     # Absolute set to 12
     res4 = s_svc.adjust_remaining_lessons(st.id, 12, is_delta=False)
     assert res4.remaining_lessons == 12
+
+
+def test_create_and_edit_student_tuition_fee(services):
+    s_svc, _ = services
+    st = s_svc.create_student(
+        StudentCreateDTO(name="Hoàng Nam", phone="0911223344", remaining_lessons=8, tuition_fee=2400000)
+    )
+    assert st.tuition_fee == 2400000
+    assert "2.400.000" in st.tuition_fee_display
+
+    from backend.application.dto.student_dto import StudentUpdateDTO
+    updated = s_svc.update_student(
+        StudentUpdateDTO(
+            id=st.id,
+            name=st.name,
+            phone=st.phone,
+            class_type=st.class_type,
+            remaining_lessons=st.remaining_lessons,
+            tuition_fee=3200000,
+        )
+    )
+    assert updated.tuition_fee == 3200000
+    assert "3.200.000" in updated.tuition_fee_display
+
+    # Direct adjust tuition fee
+    adj = s_svc.adjust_tuition_fee(st.id, 1600000)
+    assert adj.tuition_fee == 1600000
+    assert "1.600.000" in adj.tuition_fee_display
+
+    # Adjust remaining lessons with tuition fee update
+    adj2 = s_svc.adjust_remaining_lessons(st.id, 10, is_delta=False, tuition_fee=1800000)
+    assert adj2.remaining_lessons == 10
+    assert adj2.tuition_fee == 1800000
+
+
+def test_create_and_update_student_optional_phone_and_tuition_fee(services):
+    from backend.application.dto.student_dto import StudentUpdateDTO
+
+    s_svc, _ = services
+    st = s_svc.create_student(
+        StudentCreateDTO(name="Bé Na", phone=None, tuition_fee=None, remaining_lessons=4)
+    )
+    assert st.phone == ""
+    assert st.tuition_fee == 0
+
+    updated = s_svc.update_student(
+        StudentUpdateDTO(
+            id=st.id,
+            name="Bé Na Updated",
+            phone="  ",
+            class_type=st.class_type,
+            remaining_lessons=6,
+            tuition_fee=None,
+        )
+    )
+    assert updated.name == "Bé Na Updated"
+    assert updated.phone == ""
+    assert updated.tuition_fee == 0
+
 

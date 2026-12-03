@@ -96,6 +96,7 @@ def seed() -> None:
                 class_type=ctype,
                 class_id=cid,
                 remaining_lessons=rem,
+                tuition_fee=1600000,
             )
         )
         created_students.append(st)

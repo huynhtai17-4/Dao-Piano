@@ -16,15 +16,32 @@ def test_valid_student():
         date_of_birth="2012-04-10",
         class_type=ClassType.ONE_ON_ONE,
         remaining_lessons=8,
+        tuition_fee=1600000,
     )
     assert student.name == "Lê Văn A"
     assert student.remaining_lessons == 8
+    assert student.tuition_fee == 1600000
     assert student.is_active is True
+
+
+def test_student_negative_tuition_fee():
+    with pytest.raises(ValueError):
+        Student(name="Lê Văn A", phone="0912345678", tuition_fee=-500000)
 
 
 def test_student_invalid_phone():
     with pytest.raises(ValueError):
         Student(name="Lê Văn A", phone="12345", class_type=ClassType.ONE_ON_ONE)
+
+
+def test_student_optional_phone_and_tuition_fee():
+    s1 = Student(name="Lê Văn B")
+    assert s1.phone == ""
+    assert s1.tuition_fee == 0
+
+    s2 = Student(name="Lê Văn C", phone="   ", tuition_fee=None)
+    assert s2.phone == ""
+    assert s2.tuition_fee == 0
 
 
 def test_student_negative_lessons():

@@ -8,6 +8,7 @@ from backend.domain.repositories.class_repository import ClassRepository
 from backend.domain.repositories.schedule_repository import ScheduleRepository
 from backend.application.dto.student_dto import StudentCreateDTO, StudentUpdateDTO, StudentResponseDTO
 from backend.core.enums import ClassType
+from backend.core.time_utils import format_currency_vnd
 from backend.core.exceptions import NotFoundError, CapacityExceededError
 from backend.core.event_bus import event_bus
 
@@ -42,6 +43,7 @@ class StudentService:
         else:
             status_level = "normal"
 
+        fee = getattr(student, "tuition_fee", 0) or 0
         return StudentResponseDTO(
             id=student.id,
             name=student.name,
@@ -52,6 +54,8 @@ class StudentService:
             class_id=student.class_id,
             class_name=class_name,
             remaining_lessons=student.remaining_lessons,
+            tuition_fee=fee,
+            tuition_fee_display=format_currency_vnd(fee),
             created_at=student.created_at,
             updated_at=student.updated_at,
             is_active=student.is_active,
@@ -103,6 +107,7 @@ class StudentService:
             class_type=dto.class_type,
             class_id=dto.class_id,
             remaining_lessons=dto.remaining_lessons,
+            tuition_fee=dto.tuition_fee,
         )
 
         persisted = self.student_repo.create(new_student)
@@ -149,6 +154,7 @@ class StudentService:
         student.class_type = dto.class_type
         student.class_id = dto.class_id
         student.remaining_lessons = dto.remaining_lessons
+        student.tuition_fee = dto.tuition_fee
         student.is_active = dto.is_active
 
         updated = self.student_repo.update(student)
@@ -179,8 +185,10 @@ class StudentService:
         event_bus.emit("schedules_changed", student_id)
         return result
 
-    def adjust_remaining_lessons(self, student_id: str, value: int, is_delta: bool = False) -> StudentResponseDTO:
-        """Directly adjust remaining lessons for a student either by absolute value or delta."""
+    def adjust_remaining_lessons(
+        self, student_id: str, value: int, is_delta: bool = False, tuition_fee: Optional[int] = None
+    ) -> StudentResponseDTO:
+        """Directly adjust remaining lessons and optionally tuition fee for a student."""
         student = self.student_repo.get_by_id(student_id)
         if not student:
             raise NotFoundError(f"Không tìm thấy học sinh ID '{student_id}'.")
@@ -191,6 +199,20 @@ class StudentService:
             new_lessons = max(0, value)
 
         student.remaining_lessons = new_lessons
+        if tuition_fee is not None:
+            student.tuition_fee = max(0, tuition_fee)
+
+        updated = self.student_repo.update(student)
+        event_bus.emit("students_changed", updated.id)
+        return self._to_response_dto(updated)
+
+    def adjust_tuition_fee(self, student_id: str, new_fee: int) -> StudentResponseDTO:
+        """Directly adjust tuition fee for a student."""
+        student = self.student_repo.get_by_id(student_id)
+        if not student:
+            raise NotFoundError(f"Không tìm thấy học sinh ID '{student_id}'.")
+
+        student.tuition_fee = max(0, new_fee)
         updated = self.student_repo.update(student)
         event_bus.emit("students_changed", updated.id)
         return self._to_response_dto(updated)

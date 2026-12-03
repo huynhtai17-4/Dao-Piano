@@ -7,15 +7,36 @@ from backend.core.enums import ClassType
 from backend.core.validators import validate_phone, sanitize_phone
 
 
+def _clean_optional_phone(v: Optional[str]) -> str:
+    if v is None:
+        return ""
+    cleaned = sanitize_phone(str(v))
+    if not cleaned:
+        return ""
+    if not validate_phone(cleaned):
+        raise ValueError(f"Số điện thoại '{v}' không hợp lệ (cần 10 chữ số).")
+    return cleaned
+
+
+def _clean_optional_tuition_fee(v: Optional[int]) -> int:
+    if v is None or v == "":
+        return 0
+    val = int(v)
+    if val < 0:
+        raise ValueError("Học phí không được là số âm.")
+    return val
+
+
 class StudentCreateDTO(BaseModel):
     """Input payload to register a new student."""
 
     name: str = Field(..., min_length=1, description="Tên học sinh")
-    phone: str = Field(..., description="Số điện thoại")
+    phone: Optional[str] = Field(default="", description="Số điện thoại")
     date_of_birth: Optional[str] = Field(default="", description="Ngày sinh")
     class_type: ClassType = Field(default=ClassType.ONE_ON_ONE)
     class_id: Optional[str] = Field(default=None)
     remaining_lessons: int = Field(default=0, ge=0)
+    tuition_fee: Optional[int] = Field(default=0, ge=0, description="Mức học phí theo khóa (VNĐ)")
 
     @field_validator("name")
     @classmethod
@@ -25,13 +46,15 @@ class StudentCreateDTO(BaseModel):
             raise ValueError("Tên học sinh không được để trống.")
         return s
 
-    @field_validator("phone")
+    @field_validator("phone", mode="before")
     @classmethod
-    def clean_phone(cls, v: str) -> str:
-        cleaned = sanitize_phone(v)
-        if not validate_phone(cleaned):
-            raise ValueError(f"Số điện thoại '{v}' không hợp lệ (cần 10 chữ số).")
-        return cleaned
+    def clean_phone(cls, v: Optional[str]) -> str:
+        return _clean_optional_phone(v)
+
+    @field_validator("tuition_fee", mode="before")
+    @classmethod
+    def clean_tuition_fee(cls, v: Optional[int]) -> int:
+        return _clean_optional_tuition_fee(v)
 
 
 class StudentUpdateDTO(BaseModel):
@@ -39,11 +62,12 @@ class StudentUpdateDTO(BaseModel):
 
     id: str = Field(...)
     name: str = Field(..., min_length=1)
-    phone: str = Field(...)
+    phone: Optional[str] = Field(default="")
     date_of_birth: Optional[str] = Field(default="")
     class_type: ClassType = Field(...)
     class_id: Optional[str] = Field(default=None)
     remaining_lessons: int = Field(default=0, ge=0)
+    tuition_fee: Optional[int] = Field(default=0, ge=0, description="Mức học phí theo khóa (VNĐ)")
     is_active: bool = Field(default=True)
 
     @field_validator("name")
@@ -54,13 +78,15 @@ class StudentUpdateDTO(BaseModel):
             raise ValueError("Tên học sinh không được để trống.")
         return s
 
-    @field_validator("phone")
+    @field_validator("phone", mode="before")
     @classmethod
-    def clean_phone(cls, v: str) -> str:
-        cleaned = sanitize_phone(v)
-        if not validate_phone(cleaned):
-            raise ValueError(f"Số điện thoại '{v}' không hợp lệ (cần 10 chữ số).")
-        return cleaned
+    def clean_phone(cls, v: Optional[str]) -> str:
+        return _clean_optional_phone(v)
+
+    @field_validator("tuition_fee", mode="before")
+    @classmethod
+    def clean_tuition_fee(cls, v: Optional[int]) -> int:
+        return _clean_optional_tuition_fee(v)
 
 
 class StudentResponseDTO(BaseModel):
@@ -77,6 +103,8 @@ class StudentResponseDTO(BaseModel):
     class_id: Optional[str]
     class_name: Optional[str] = None
     remaining_lessons: int
+    tuition_fee: int = 0
+    tuition_fee_display: str = "0 ₫"
     created_at: str
     updated_at: str
     is_active: bool

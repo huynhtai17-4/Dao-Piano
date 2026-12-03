@@ -15,19 +15,18 @@ TEST_TMP_DIR.mkdir(parents=True, exist_ok=True)
 os.environ["TEMP"] = str(TEST_TMP_DIR)
 os.environ["TMP"] = str(TEST_TMP_DIR)
 tempfile.tempdir = str(TEST_TMP_DIR)
-
-# Safe stat hook for Windows root in sandboxed environments
+tempfile.gettempdir = lambda: str(TEST_TMP_DIR)
 orig_stat = os.stat
 
 def safe_stat(path, *args, **kwargs):
     p_str = str(path).rstrip("\\/")
     if p_str in ("D:", "D:\\", "d:", "d:\\", "C:", "C:\\", "c:", "c:\\"):
-        class FakeStat:
-            st_mode = 0o040777
-        return FakeStat()
+        return os.stat_result((0o040777, 0, 0, 1, 0, 0, 0, 0, 0, 0))
     return orig_stat(path, *args, **kwargs)
 
 os.stat = safe_stat
+
+
 
 
 @pytest.fixture(autouse=True, scope="session")

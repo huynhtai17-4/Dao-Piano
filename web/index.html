@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DaoPiano • Studio Manager</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Mobile Drawer Backdrop -->
+    <div id="sidebar-backdrop" class="sidebar-backdrop" aria-hidden="true"></div>
+
+    <!-- Floating Left Sidebar -->
+    <aside id="sidebar" class="sidebar" aria-label="Điều hướng chính">
+      <div class="sidebar-header">
+        <div class="brand-lockup">
+          <div class="brand-icon" id="brand-piano-icon"></div>
+          <div class="brand-text">
+            <span class="brand-title">DaoPiano</span>
+            <span class="brand-subtitle">Studio Manager</span>
+          </div>
+        </div>
+        <button id="btn-sidebar-close" class="btn-icon sidebar-close-btn" type="button" aria-label="Đóng menu">
+          ✕
+        </button>
+      </div>
+
+      <nav class="sidebar-nav">
+        <button class="nav-item active" type="button" data-route="calendar">
+          <span class="nav-icon" data-icon="calendar"></span>
+          <span class="nav-label">Lịch trình dạy</span>
+        </button>
+        <button class="nav-item" type="button" data-route="students">
+          <span class="nav-icon" data-icon="students"></span>
+          <span class="nav-label">Học sinh &amp; Học phí</span>
+        </button>
+        <button class="nav-item" type="button" data-route="classes">
+          <span class="nav-icon" data-icon="classes"></span>
+          <span class="nav-label">Danh sách lớp học</span>
+        </button>
+        <button class="nav-item" type="button" data-route="settings">
+          <span class="nav-icon" data-icon="settings"></span>
+          <span class="nav-label">Cài đặt</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <span class="version-pill">v1.0 • Web &amp; Offline Ready</span>
+      </div>
+    </aside>
+
+    <!-- Main Work Area -->
+    <div class="main-area">
+      <!-- Topbar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="btn-mobile-menu" class="btn-icon mobile-menu-btn" type="button" aria-label="Mở menu">
+            <span id="mobile-menu-icon"></span>
+          </button>
+          <h1 id="topbar-title" class="topbar-title">Lịch trình dạy</h1>
+        </div>
+
+        <div class="topbar-right">
+          <span id="topbar-date" class="topbar-date">Hôm nay: --/--/----</span>
+          <div class="studio-pill" title="Tên trung tâm / studio">
+            <span class="studio-dot"></span>
+            <span id="topbar-center-name">Melody Piano Studio</span>
+          </div>
+        </div>
+      </header>
+
+      <!-- Active View Container -->
+      <main id="view-container" class="view-container" tabindex="-1"></main>
+    </div>
+  </div>
+
+  <!-- Modal & Toast Roots -->
+  <div id="modal-root" class="modal-root" aria-live="polite"></div>
+  <div id="toast-root" class="toast-root" aria-live="polite"></div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

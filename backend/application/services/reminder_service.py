@@ -29,11 +29,12 @@ class ReminderService:
         active_students = self.student_repo.get_all(active_only=True)
         for s in active_students:
             if s.remaining_lessons == 0:
+                phone_info = f" ({s.phone})" if s.phone else ""
                 reminders.append(
                     Reminder(
                         type=ReminderType.NO_LESSONS,
                         title=f"{s.name} đã hết buổi",
-                        message=f"Học sinh {s.name} ({s.phone}) còn 0 buổi học. Cần nhắc đóng học phí.",
+                        message=f"Học sinh {s.name}{phone_info} còn 0 buổi học. Cần nhắc đóng học phí.",
                         severity=ReminderSeverity.CRITICAL,
                         reference_id=s.id,
                     )
