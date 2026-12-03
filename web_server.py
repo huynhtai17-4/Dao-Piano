@@ -20,9 +20,23 @@ from backend.api.app import create_api_app
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     """Parse command-line options for the DaoPiano web server."""
+    default_host = os.environ.get(
+        "HOST", "0.0.0.0" if "PORT" in os.environ else "127.0.0.1"
+    )
+    default_port = int(os.environ.get("PORT", "8000"))
+
     parser = argparse.ArgumentParser(description="DaoPiano Studio Manager Web Server")
-    parser.add_argument("--host", default="127.0.0.1", help="Host address (default: 127.0.0.1)")
-    parser.add_argument("--port", type=int, default=8000, help="Port number (default: 8000)")
+    parser.add_argument(
+        "--host",
+        default=default_host,
+        help=f"Host address (default: {default_host})",
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=default_port,
+        help=f"Port number (default: {default_port})",
+    )
     parser.add_argument(
         "--no-browser",
         action="store_true",
@@ -46,7 +60,10 @@ def main() -> None:
     args = parse_args()
     app = create_api_app(data_dir=args.data_dir, backup_dir=args.backup_dir)
 
-    if not args.no_browser:
+    disable_browser = args.no_browser or any(
+        key in os.environ for key in ("PORT", "RENDER", "RAILWAY_ENVIRONMENT")
+    )
+    if not disable_browser:
         url = f"http://{args.host}:{args.port}"
         timer = threading.Timer(1.0, lambda: webbrowser.open(url))
         timer.daemon = True

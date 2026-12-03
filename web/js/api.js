@@ -1,7 +1,62 @@
 /**
- * DaoPiano REST API Client
- * Wraps all /api/* endpoints with consistent JSON parsing & error handling.
+ * DaoPiano REST API Client with automatic GitHub Pages / LocalStorage fallback
+ * Routes requests to FastAPI `/api/*` when reachable, or `localEngine` on static hosting.
  */
+
+import { localEngine } from './local_engine.js';
+
+let modePromise = null;
+let resolvedLocalMode = null;
+
+function isStaticOrigin() {
+  if (typeof window === 'undefined') return false;
+  const { hostname, protocol } = window.location;
+  return hostname.endsWith('.github.io') || protocol === 'file:';
+}
+
+async function detectMode() {
+  if (resolvedLocalMode !== null) {
+    return resolvedLocalMode;
+  }
+  if (modePromise) {
+    return modePromise;
+  }
+
+  modePromise = (async () => {
+    if (isStaticOrigin()) {
+      resolvedLocalMode = true;
+      return true;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1000);
+    try {
+      const res = await fetch('/api/health', {
+        method: 'GET',
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        resolvedLocalMode = true;
+        return true;
+      }
+      const data = await res.json().catch(() => null);
+      if (data && data.status === 'ok') {
+        resolvedLocalMode = false;
+        return false;
+      }
+      resolvedLocalMode = true;
+      return true;
+    } catch {
+      resolvedLocalMode = true;
+      return true;
+    } finally {
+      clearTimeout(timer);
+    }
+  })();
+
+  return modePromise;
+}
 
 function buildQuery(params = {}) {
   const search = new URLSearchParams();
@@ -61,130 +116,251 @@ async function request(path, options = {}) {
   return data;
 }
 
+async function callRoute(localFn, serverFn) {
+  const useLocal = await detectMode();
+  if (useLocal) {
+    return localFn();
+  }
+  return serverFn();
+}
+
 export const api = {
+  isLocalMode() {
+    if (resolvedLocalMode !== null) return resolvedLocalMode;
+    return isStaticOrigin();
+  },
+
+  async ensureMode() {
+    return detectMode();
+  },
+
   // System & Dashboard
   getHealth() {
-    return request('/api/health');
+    return callRoute(() => localEngine.getHealth(), () => request('/api/health'));
   },
   getSummary() {
-    return request('/api/dashboard/summary');
+    return callRoute(() => localEngine.getSummary(), () => request('/api/dashboard/summary'));
   },
   getReminders() {
-    return request('/api/reminders');
+    return callRoute(() => localEngine.getReminders(), () => request('/api/reminders'));
   },
 
   // Students
   getStudents(params = {}) {
-    return request(`/api/students${buildQuery(params)}`);
+    return callRoute(
+      () => localEngine.getStudents(params),
+      () => request(`/api/students${buildQuery(params)}`)
+    );
   },
   getStudent(id) {
-    return request(`/api/students/${encodeURIComponent(id)}`);
+    return callRoute(
+      () => localEngine.getStudent(id),
+      () => request(`/api/students/${encodeURIComponent(id)}`)
+    );
   },
   createStudent(data) {
-    return request('/api/students', { method: 'POST', body: data });
+    return callRoute(
+      () => localEngine.createStudent(data),
+      () => request('/api/students', { method: 'POST', body: data })
+    );
   },
   updateStudent(id, data) {
-    return request(`/api/students/${encodeURIComponent(id)}`, { method: 'PUT', body: data });
+    return callRoute(
+      () => localEngine.updateStudent(id, data),
+      () => request(`/api/students/${encodeURIComponent(id)}`, { method: 'PUT', body: data })
+    );
   },
   deleteStudent(id) {
-    return request(`/api/students/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    return callRoute(
+      () => localEngine.deleteStudent(id),
+      () => request(`/api/students/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    );
   },
   adjustStudentLessons(id, data) {
-    return request(`/api/students/${encodeURIComponent(id)}/lessons`, { method: 'PATCH', body: data });
+    return callRoute(
+      () => localEngine.adjustStudentLessons(id, data),
+      () => request(`/api/students/${encodeURIComponent(id)}/lessons`, { method: 'PATCH', body: data })
+    );
   },
 
   // Classes
   getClasses(params = {}) {
-    return request(`/api/classes${buildQuery(params)}`);
+    return callRoute(
+      () => localEngine.getClasses(params),
+      () => request(`/api/classes${buildQuery(params)}`)
+    );
   },
   getClass(id) {
-    return request(`/api/classes/${encodeURIComponent(id)}`);
+    return callRoute(
+      () => localEngine.getClass(id),
+      () => request(`/api/classes/${encodeURIComponent(id)}`)
+    );
   },
   getClassUpcomingSessions(id, refDate) {
-    return request(
-      `/api/classes/${encodeURIComponent(id)}/upcoming-sessions${buildQuery({ ref_date: refDate })}`
+    return callRoute(
+      () => localEngine.getClassUpcomingSessions(id, refDate),
+      () =>
+        request(
+          `/api/classes/${encodeURIComponent(id)}/upcoming-sessions${buildQuery({ ref_date: refDate })}`
+        )
     );
   },
   createClass(data) {
-    return request('/api/classes', { method: 'POST', body: data });
+    return callRoute(
+      () => localEngine.createClass(data),
+      () => request('/api/classes', { method: 'POST', body: data })
+    );
   },
   updateClass(id, data) {
-    return request(`/api/classes/${encodeURIComponent(id)}`, { method: 'PUT', body: data });
+    return callRoute(
+      () => localEngine.updateClass(id, data),
+      () => request(`/api/classes/${encodeURIComponent(id)}`, { method: 'PUT', body: data })
+    );
   },
   deleteClass(id) {
-    return request(`/api/classes/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    return callRoute(
+      () => localEngine.deleteClass(id),
+      () => request(`/api/classes/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    );
   },
 
   // Schedules
   getWeekSchedules(targetDate) {
-    return request(`/api/schedules/week${buildQuery({ target_date: targetDate })}`);
+    return callRoute(
+      () => localEngine.getWeekSchedules(targetDate),
+      () => request(`/api/schedules/week${buildQuery({ target_date: targetDate })}`)
+    );
   },
   getBusySlots(params = {}) {
-    return request(`/api/schedules/busy-slots${buildQuery(params)}`);
+    return callRoute(
+      () => localEngine.getBusySlots(params),
+      () => request(`/api/schedules/busy-slots${buildQuery(params)}`)
+    );
   },
   getStudentSlots(studentId) {
-    return request(`/api/schedules/student/${encodeURIComponent(studentId)}/slots`);
+    return callRoute(
+      () => localEngine.getStudentSlots(studentId),
+      () => request(`/api/schedules/student/${encodeURIComponent(studentId)}/slots`)
+    );
   },
   createSchedule(data) {
-    return request('/api/schedules', { method: 'POST', body: data });
+    return callRoute(
+      () => localEngine.createSchedule(data),
+      () => request('/api/schedules', { method: 'POST', body: data })
+    );
   },
   updateSchedule(id, data) {
-    return request(`/api/schedules/${encodeURIComponent(id)}`, { method: 'PUT', body: data });
+    return callRoute(
+      () => localEngine.updateSchedule(id, data),
+      () => request(`/api/schedules/${encodeURIComponent(id)}`, { method: 'PUT', body: data })
+    );
   },
   deleteSchedule(id) {
-    return request(`/api/schedules/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    return callRoute(
+      () => localEngine.deleteSchedule(id),
+      () => request(`/api/schedules/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    );
   },
 
   // Attendance
   getScheduleAttendance(scheduleId) {
-    return request(`/api/attendances/schedule/${encodeURIComponent(scheduleId)}`);
+    return callRoute(
+      () => localEngine.getScheduleAttendance(scheduleId),
+      () => request(`/api/attendances/schedule/${encodeURIComponent(scheduleId)}`)
+    );
   },
   markAttendance(data) {
-    return request('/api/attendances/mark', { method: 'POST', body: data });
+    return callRoute(
+      () => localEngine.markAttendance(data),
+      () => request('/api/attendances/mark', { method: 'POST', body: data })
+    );
   },
   markBatchAttendance(data) {
-    return request('/api/attendances/mark-batch', { method: 'POST', body: data });
+    return callRoute(
+      () => localEngine.markBatchAttendance(data),
+      () => request('/api/attendances/mark-batch', { method: 'POST', body: data })
+    );
   },
 
   // Payments
   getPayments(studentId) {
-    return request(`/api/payments${buildQuery({ student_id: studentId })}`);
+    return callRoute(
+      () => localEngine.getPayments(studentId),
+      () => request(`/api/payments${buildQuery({ student_id: studentId })}`)
+    );
   },
   recordPayment(data) {
-    return request('/api/payments', { method: 'POST', body: data });
+    return callRoute(
+      () => localEngine.recordPayment(data),
+      () => request('/api/payments', { method: 'POST', body: data })
+    );
   },
   toggleTuitionStatus(studentId, markAsPaid) {
-    return request('/api/payments/toggle-status', {
-      method: 'POST',
-      body: { student_id: studentId, mark_as_paid: Boolean(markAsPaid) },
-    });
+    return callRoute(
+      () => localEngine.toggleTuitionStatus(studentId, markAsPaid),
+      () =>
+        request('/api/payments/toggle-status', {
+          method: 'POST',
+          body: { student_id: studentId, mark_as_paid: Boolean(markAsPaid) },
+        })
+    );
   },
 
   // Holidays
   getHolidays() {
-    return request('/api/holidays');
+    return callRoute(() => localEngine.getHolidays(), () => request('/api/holidays'));
   },
   createHoliday(data) {
-    return request('/api/holidays', { method: 'POST', body: data });
+    return callRoute(
+      () => localEngine.createHoliday(data),
+      () => request('/api/holidays', { method: 'POST', body: data })
+    );
   },
   deleteHoliday(id) {
-    return request(`/api/holidays/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    return callRoute(
+      () => localEngine.deleteHoliday(id),
+      () => request(`/api/holidays/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    );
   },
 
   // Settings & Backups
   getSettings() {
-    return request('/api/settings');
+    return callRoute(() => localEngine.getSettings(), () => request('/api/settings'));
   },
   updateSettings(data) {
-    return request('/api/settings', { method: 'PUT', body: data });
+    return callRoute(
+      () => localEngine.updateSettings(data),
+      () => request('/api/settings', { method: 'PUT', body: data })
+    );
   },
   getBackups() {
-    return request('/api/backups');
+    return callRoute(() => localEngine.getBackups(), () => request('/api/backups'));
   },
   createBackup() {
-    return request('/api/backups', { method: 'POST' });
+    return callRoute(
+      () => localEngine.createBackup(),
+      () => request('/api/backups', { method: 'POST' })
+    );
   },
   restoreBackup(folderName) {
-    return request(`/api/backups/${encodeURIComponent(folderName)}/restore`, { method: 'POST' });
+    return callRoute(
+      () => localEngine.restoreBackup(folderName),
+      () => request(`/api/backups/${encodeURIComponent(folderName)}/restore`, { method: 'POST' })
+    );
+  },
+
+  // JSON Export & Import (both Server Mode and GitHub Pages / LocalStorage)
+  exportData() {
+    return callRoute(
+      () => localEngine.exportData(),
+      () => request('/api/export')
+    );
+  },
+
+  importData(bundle) {
+    return callRoute(
+      () => localEngine.importData(bundle),
+      () => request('/api/import', { method: 'POST', body: bundle })
+    );
   },
 };

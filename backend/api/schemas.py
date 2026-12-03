@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from typing import List, Literal, Optional
-from pydantic import BaseModel, Field, field_validator
+from typing import Any, Dict, List, Literal, Optional
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from backend.core.enums import AttendanceStatus, ClassType, ScheduleStatus
 from backend.core.dates import parse_date
@@ -350,3 +350,11 @@ class BackupCreatePayload(BaseModel):
     """Optional payload when creating a manual backup."""
 
     reason: str = Field(default="manual")
+
+
+class DataImportPayload(BaseModel):
+    """Payload to import a full JSON backup bundle or raw collections map."""
+
+    model_config = ConfigDict(extra="allow")
+
+    data: Optional[Dict[str, Any]] = None

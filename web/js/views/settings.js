@@ -1,11 +1,11 @@
 /**
  * Studio Settings & Backup/Restore Management View
- * Mirrors frontend/screens/settings_screen.py.
+ * Mirrors frontend/screens/settings_screen.py with JSON export/import for GitHub Pages.
  */
 
 import { api } from '../api.js';
 import { store } from '../state.js';
-import { showToast, confirmDialog, escapeHtml, iconSvg } from '../components.js';
+import { showToast, confirmDialog, escapeHtml, todayIso, iconSvg } from '../components.js';
 
 export async function renderSettingsView(container) {
   container.innerHTML = `
@@ -48,13 +48,28 @@ export async function renderSettingsView(container) {
 
       <!-- Right Card: Backup & Restore -->
       <section class="glass-card card-padded">
-        <div class="card-header" style="margin-bottom: 8px;">
+        <div class="card-header" style="margin-bottom: 8px; flex-wrap: wrap;">
           <div>
             <h3 class="card-title">SAO LƯU &amp; PHỤC HỒI DỮ LIỆU</h3>
           </div>
-          <button type="button" id="btn-create-backup" class="btn btn-primary btn-sm">
-            ${iconSvg('backup', 15)} Tạo bản sao lưu ngay
-          </button>
+          <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px;">
+            <button type="button" id="btn-export-json" class="btn btn-outline btn-sm">
+              ${iconSvg('backup', 14)} Xuất JSON
+            </button>
+            <button type="button" id="btn-import-json" class="btn btn-outline btn-sm">
+              ${iconSvg('restore', 14)} Nhập JSON
+            </button>
+            <input id="input-import-json" type="file" accept=".json,application/json" style="display: none;" />
+            <button type="button" id="btn-create-backup" class="btn btn-primary btn-sm">
+              ${iconSvg('backup', 15)} Tạo bản sao lưu ngay
+            </button>
+          </div>
+        </div>
+
+        <div id="settings-mode-badge" style="display: none; margin-bottom: 10px;">
+          <span class="badge badge-info">
+            ${iconSvg('info', 13)} Đang chạy chế độ trình duyệt (GitHub Pages / LocalStorage)
+          </span>
         </div>
 
         <p class="card-subtitle" style="margin-bottom: 14px;">
@@ -81,6 +96,10 @@ export async function renderSettingsView(container) {
   const inpDuration = container.querySelector('#set-duration');
   const btnSave = container.querySelector('#btn-save-settings');
   const btnCreateBackup = container.querySelector('#btn-create-backup');
+  const btnExportJson = container.querySelector('#btn-export-json');
+  const btnImportJson = container.querySelector('#btn-import-json');
+  const inputImportJson = container.querySelector('#input-import-json');
+  const modeBadgeEl = container.querySelector('#settings-mode-badge');
   const backupsList = container.querySelector('#backups-list-container');
 
   function applySettingsToForm(settings) {
@@ -132,6 +151,7 @@ export async function renderSettingsView(container) {
 
   async function refreshAll() {
     const [settings, backups] = await Promise.all([api.getSettings(), api.getBackups()]);
+    modeBadgeEl.style.display = api.isLocalMode() ? 'block' : 'none';
     applySettingsToForm(settings);
     store.emit('settings_updated', settings);
     renderBackups(backups);
@@ -157,6 +177,60 @@ export async function renderSettingsView(container) {
     } finally {
       btnSave.disabled = false;
     }
+  });
+
+  btnExportJson.addEventListener('click', async () => {
+    btnExportJson.disabled = true;
+    try {
+      const bundle = await api.exportData();
+      const jsonText = JSON.stringify(bundle, null, 2);
+      const blob = new Blob([jsonText], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `daopiano-backup-${todayIso()}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      showToast('Đã xuất dữ liệu JSON thành công!', 'success');
+    } catch (err) {
+      showToast(err?.message || 'Lỗi xuất file JSON.', 'error');
+    } finally {
+      btnExportJson.disabled = false;
+    }
+  });
+
+  btnImportJson.addEventListener('click', () => {
+    inputImportJson.click();
+  });
+
+  inputImportJson.addEventListener('change', async () => {
+    const file = inputImportJson.files?.[0];
+    inputImportJson.value = '';
+    if (!file) return;
+
+    let parsed = null;
+    try {
+      const text = await file.text();
+      parsed = JSON.parse(text);
+    } catch {
+      showToast('File JSON không đúng định dạng.', 'error');
+      return;
+    }
+
+    confirmDialog({
+      title: 'Nhập dữ liệu từ file JSON',
+      message: `Bạn có chắc muốn nhập dữ liệu từ file '${file.name}'? Dữ liệu hiện tại trên trình duyệt sẽ được sao lưu trước khi thay thế.`,
+      confirmText: 'Xác nhận nhập',
+      cancelText: 'Hủy',
+      isDanger: true,
+      onConfirm: async () => {
+        await api.importData(parsed);
+        showToast('Đã nhập dữ liệu JSON thành công!', 'success');
+        await refreshAll();
+      },
+    });
   });
 
   btnCreateBackup.addEventListener('click', async () => {

@@ -2,11 +2,20 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Optional
 from fastapi import APIRouter, Body, Depends
 
 from backend.api.dependencies import AppContainer, get_container
-from backend.api.schemas import BackupCreatePayload, SettingsUpdatePayload
+from backend.api.schemas import BackupCreatePayload, DataImportPayload, SettingsUpdatePayload
+from backend.core.exceptions import ValidationError
+from backend.domain.models.attendance import Attendance
+from backend.domain.models.class_model import ClassModel
+from backend.domain.models.holiday import Holiday
+from backend.domain.models.payment import Payment
+from backend.domain.models.schedule import Schedule
+from backend.domain.models.student import Student
+from backend.infrastructure.storage.data_initializer import DEFAULT_SETTINGS
 
 router = APIRouter(prefix="/api", tags=["System"])
 
@@ -81,3 +90,81 @@ def restore_backup(
     container.storage.clear_cache()
     container.app_config._settings = container.app_config._load_settings()
     return {"status": "ok", "restored_from": folder_name}
+
+
+_IMPORT_MODEL_VALIDATORS = {
+    "students": Student,
+    "classes": ClassModel,
+    "schedules": Schedule,
+    "attendances": Attendance,
+    "payments": Payment,
+    "holidays": Holiday,
+}
+
+
+@router.get("/export")
+def export_all_data(container: AppContainer = Depends(get_container)):
+    """Export all collections and studio settings as a portable JSON bundle."""
+    return {
+        "app": "DaoPiano",
+        "version": 1,
+        "exported_at": datetime.now(timezone.utc).isoformat(),
+        "data": {
+            "students": container.storage.read("students.json", default_factory=list),
+            "classes": container.storage.read("classes.json", default_factory=list),
+            "schedules": container.storage.read("schedules.json", default_factory=list),
+            "attendances": container.storage.read("attendances.json", default_factory=list),
+            "payments": container.storage.read("payments.json", default_factory=list),
+            "holidays": container.storage.read("holidays.json", default_factory=list),
+            "settings": container.app_config.get_all(),
+        },
+    }
+
+
+@router.post("/import")
+def import_all_data(
+    payload: DataImportPayload,
+    container: AppContainer = Depends(get_container),
+):
+    """Import a JSON backup bundle (creating a safety backup first)."""
+    raw_dict = payload.model_dump()
+    data_map = raw_dict["data"] if isinstance(raw_dict.get("data"), dict) else raw_dict
+
+    recognized_keys = set(_IMPORT_MODEL_VALIDATORS.keys()) | {"settings"}
+    if not any(k in data_map for k in recognized_keys):
+        raise ValidationError("File JSON không chứa dữ liệu DaoPiano hợp lệ.")
+
+    validated_collections: dict = {}
+    for key, model_cls in _IMPORT_MODEL_VALIDATORS.items():
+        if key not in data_map:
+            continue
+        items = data_map[key]
+        if not isinstance(items, list):
+            raise ValidationError(f"Dữ liệu '{key}' trong file JSON phải là danh sách.")
+        try:
+            validated_collections[key] = [
+                model_cls.model_validate(item).model_dump() for item in items
+            ]
+        except Exception as exc:
+            raise ValidationError(f"Dữ liệu '{key}' không hợp lệ: {exc}") from exc
+
+    validated_settings = None
+    if "settings" in data_map:
+        settings_val = data_map["settings"]
+        if not isinstance(settings_val, dict):
+            raise ValidationError("Dữ liệu 'settings' trong file JSON không hợp lệ.")
+        merged = DEFAULT_SETTINGS.copy()
+        merged.update(settings_val)
+        validated_settings = merged
+
+    container.backup_manager.create_backup(reason="pre_import_safety")
+
+    for key, items in validated_collections.items():
+        container.storage.write(f"{key}.json", items)
+
+    if validated_settings is not None:
+        container.storage.write("settings.json", validated_settings)
+
+    container.storage.clear_cache()
+    container.app_config._settings = container.app_config._load_settings()
+    return {"status": "ok"}
